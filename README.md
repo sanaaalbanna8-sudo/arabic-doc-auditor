@@ -90,14 +90,20 @@ cp .env.example .env.local
 
 ### Vercel (موصى به: التطبيق كاملًا مع مسار الخادم)
 
-1. استورد المستودع في [Vercel](https://vercel.com/new).
-2. في **Settings → Environment Variables** أضف `ANTHROPIC_API_KEY`.
-3. انشر. لا يلزم أي إعداد آخر.
+1. ادخل إلى [vercel.com](https://vercel.com) بحساب GitHub.
+2. **Add New → Project** واختر المستودع `arabic-doc-auditor` ثم **Import**.
+3. قبل الضغط على Deploy افتح **Environment Variables** وأضف متغيرين:
+   - `ANTHROPIC_API_KEY` = مفتاحك من Claude Console.
+   - `AUDITOR_ACCESS_CODE` = رمز دخول طويل تختاره (مثل جملة من 4 كلمات).
+4. اضغط **Deploy**. بعد دقيقة يظهر رابط مثل `arabic-doc-auditor.vercel.app`.
+5. افتح الرابط ← **الإعدادات** ← «عبر خادم التطبيق» ← أدخل رمز الدخول. أعطِ الرمز فقط لمن تريد أن يستعمل التدقيق بالذكاء الاصطناعي.
+
+**لماذا رمز الدخول؟** الرابط عام. من دون رمز يستطيع أي شخص يعرف الرابط استهلاك رصيد مفتاحك. لذلك لا يستعمل الخادم المفتاح في الإنتاج إلا إذا ضُبط `AUDITOR_ACCESS_CODE`. المفتاح نفسه لا يصل إلى المتصفح أبدًا. لتغيير الرمز عدّله في إعدادات المشروع على Vercel ثم أعد النشر (**Deployments → Redeploy**). يُنصح أيضًا بوضع حد إنفاق شهري للمفتاح من Claude Console.
 
 ### Netlify
 
 1. استورد المستودع في Netlify (يتعرف على Next.js تلقائيًا).
-2. أضف `ANTHROPIC_API_KEY` في **Site configuration → Environment variables**.
+2. أضف `ANTHROPIC_API_KEY` و`AUDITOR_ACCESS_CODE` في **Site configuration → Environment variables**.
 3. انشر.
 
 ### GitHub Pages (نسخة ثابتة دون خادم)

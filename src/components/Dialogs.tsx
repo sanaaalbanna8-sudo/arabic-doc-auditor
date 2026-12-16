@@ -62,7 +62,7 @@ export function SettingsDialog({
   onSave: (s: AuditSettings) => void;
 }) {
   const [s, setS] = useState(settings);
-  const [server, setServer] = useState<{ reachable: boolean; serverKey: boolean } | null>(null);
+  const [server, setServer] = useState<{ reachable: boolean; serverKey: boolean; needsCode?: boolean } | null>(null);
   useEffect(() => {
     // يُركَّب الحوار عند فتحه فقط، فتُقرأ الإعدادات الحالية في useState مباشرة
     if (!open) return;
@@ -114,6 +114,23 @@ export function SettingsDialog({
                   : "الخادم متاح لكن بلا مفتاح: أضف ANTHROPIC_API_KEY أو أدخل مفتاحك أدناه."
                 : "لا يوجد خادم API في هذا النشر (نسخة ثابتة): اختر الاتصال المباشر من المتصفح."}
             </p>
+          )}
+          {server?.needsCode && s.connection === "server" && (
+            <div className="mt-3">
+              <label className="block text-sm font-medium" htmlFor="access-code">
+                رمز الدخول
+              </label>
+              <input
+                id="access-code"
+                type="password"
+                autoComplete="off"
+                dir="ltr"
+                value={s.accessCode}
+                onChange={(e) => setS({ ...s, accessCode: e.target.value.trim() })}
+                className="mt-1.5 w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-sm outline-none focus:border-accent"
+              />
+              <p className="mt-1.5 text-xs text-muted">الرمز الذي أعطاك إياه صاحب الموقع. يحمي مفتاح الخادم من الاستعمال دون إذن.</p>
+            </div>
           )}
         </div>
         <div className="py-3">

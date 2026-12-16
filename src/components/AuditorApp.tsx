@@ -239,6 +239,7 @@ export default function AuditorApp() {
           const srv = await checkServer();
           if (!srv.reachable) aiSkipped = "لا يوجد خادم API في هذا النشر: اختر «اتصال مباشر من المتصفح» وأدخل مفتاحك في الإعدادات.";
           else if (!srv.serverKey) aiSkipped = "الخادم بلا مفتاح: أضف ANTHROPIC_API_KEY إلى متغيرات البيئة أو أدخل مفتاحك في الإعدادات.";
+          else if (srv.needsCode && !settings.accessCode) aiSkipped = "هذا الموقع يحتاج رمز دخول: أدخله في الإعدادات.";
         }
         if (aiSkipped) {
           addLog(`لم يُشغَّل التدقيق بالذكاء الاصطناعي — ${aiSkipped} النتائج الحالية من الفحوص المحلية الحتمية.`, "warn");

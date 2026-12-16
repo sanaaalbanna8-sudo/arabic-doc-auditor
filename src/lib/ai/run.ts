@@ -71,7 +71,11 @@ async function send<T>(req: AiRequest, settings: AuditSettings, signal?: AbortSi
   try {
     res = await fetch(`${BASE_PATH}/api/audit`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(settings.apiKey ? { "x-user-api-key": settings.apiKey } : {}) },
+      headers: {
+        "content-type": "application/json",
+        ...(settings.apiKey ? { "x-user-api-key": settings.apiKey } : {}),
+        ...(settings.accessCode ? { "x-access-code": settings.accessCode } : {}),
+      },
       body: JSON.stringify(req),
       signal,
     });
@@ -85,13 +89,13 @@ async function send<T>(req: AiRequest, settings: AuditSettings, signal?: AbortSi
   return data as T;
 }
 
-export async function checkServer(): Promise<{ reachable: boolean; serverKey: boolean }> {
+export async function checkServer(): Promise<{ reachable: boolean; serverKey: boolean; needsCode?: boolean }> {
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") return { reachable: false, serverKey: false };
   try {
     const r = await fetch(`${BASE_PATH}/api/audit`, { method: "GET" });
     if (!r.ok) return { reachable: false, serverKey: false };
-    const d = (await r.json()) as { serverKey?: boolean };
-    return { reachable: true, serverKey: !!d.serverKey };
+    const d = (await r.json()) as { serverKey?: boolean; needsCode?: boolean };
+    return { reachable: true, serverKey: !!d.serverKey, needsCode: !!d.needsCode };
   } catch {
     return { reachable: false, serverKey: false };
   }

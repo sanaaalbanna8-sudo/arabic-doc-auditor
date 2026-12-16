@@ -55,7 +55,7 @@ export interface AiVisionResponse {
   pageSummary: string;
 }
 
-export type AiErrorCode = "no_key" | "auth" | "rate_limit" | "refusal" | "truncated" | "bad_output" | "network" | "server";
+export type AiErrorCode = "access" | "no_key" | "auth" | "rate_limit" | "refusal" | "truncated" | "bad_output" | "network" | "server";
 
 export class AiError extends Error {
   constructor(
@@ -67,6 +67,7 @@ export class AiError extends Error {
 }
 
 export const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
+  access: "رمز الدخول ناقص أو غير صحيح: أدخل الرمز الذي أعطاك إياه صاحب الموقع في الإعدادات.",
   no_key: "لا يوجد مفتاح API: أضفه في الإعدادات أو في متغير البيئة ANTHROPIC_API_KEY على الخادم.",
   auth: "مفتاح API غير صالح أو منتهي.",
   rate_limit: "تم تجاوز حد الطلبات مؤقتًا. أعد المحاولة بعد قليل.",
