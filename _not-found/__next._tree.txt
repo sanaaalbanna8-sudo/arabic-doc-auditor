@@ -1,0 +1,4 @@
+:HL["/arabic-doc-auditor/_next/static/chunks/2-3jigjbh2_ei.css","style"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
+0:{"b":"BV4CZLxuLV0j6nlHSY1Ww","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
