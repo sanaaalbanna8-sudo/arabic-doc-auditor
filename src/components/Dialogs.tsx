@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AuditSettings, Finding } from "@/lib/types";
-import { MODEL_OPTIONS } from "@/lib/ai/protocol";
-import { checkServer } from "@/lib/ai/run";
+import { DEFAULT_MODEL, MODEL_OPTIONS, PROVIDER_ENV, PROVIDER_LABEL, providerOf } from "@/lib/ai/protocol";
+import { checkServer, type ServerInfo } from "@/lib/ai/run";
 import { visualize } from "@/lib/arabic";
 import { IconShield, IconX } from "./Icons";
 
@@ -62,7 +62,9 @@ export function SettingsDialog({
   onSave: (s: AuditSettings) => void;
 }) {
   const [s, setS] = useState(settings);
-  const [server, setServer] = useState<{ reachable: boolean; serverKey: boolean; needsCode?: boolean } | null>(null);
+  const [server, setServer] = useState<ServerInfo | null>(null);
+  const provider = providerOf(s.model);
+  const keyField = provider === "gemini" ? "geminiKey" : "apiKey";
   useEffect(() => {
     // يُركَّب الحوار عند فتحه فقط، فتُقرأ الإعدادات الحالية في useState مباشرة
     if (!open) return;
@@ -80,7 +82,7 @@ export function SettingsDialog({
           checked={s.aiEnabled}
           onChange={(v) => setS({ ...s, aiEnabled: v })}
           label="التدقيق اللغوي والنحوي العميق بالذكاء الاصطناعي"
-          hint="يُرسل النص على مقاطع مرتبة إلى Claude. الفحوص المحلية تعمل دائمًا حتى دون مفتاح."
+          hint="يُرسل النص على مقاطع مرتبة إلى Claude أو Gemini. الفحوص المحلية تعمل دائمًا حتى دون مفتاح."
         />
         <Toggle
           checked={s.visionEnabled}
@@ -89,11 +91,27 @@ export function SettingsDialog({
           hint="تُرسل صورة كل صفحة فيها صور (أو بلا نص) لمراجعة موضع الصور وجودتها."
         />
         <div className="py-3">
+          <p className="mb-2 text-sm font-medium">مزود الذكاء الاصطناعي</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(["claude", "gemini"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setS({ ...s, model: p === provider ? s.model : DEFAULT_MODEL[p] })}
+                className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${p === provider ? "border-accent bg-accent-soft/50 text-accent-ink" : "border-line hover:border-line-strong"}`}
+              >
+                {PROVIDER_LABEL[p]}
+                {server?.providers?.[p] && <span className="ms-1 text-xs font-normal text-accent">· مفتاح على الخادم</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="py-3">
           <p className="mb-2 text-sm font-medium">طريقة الاتصال</p>
           <div className="grid gap-2">
             {(
               [
-                ["server", "عبر خادم التطبيق (موصى به عند النشر)", "المفتاح في متغير البيئة ANTHROPIC_API_KEY على الخادم ولا يصل إلى المتصفح."],
+                ["server", "عبر خادم التطبيق (موصى به عند النشر)", `المفتاح في متغير البيئة ${PROVIDER_ENV[provider]} على الخادم ولا يصل إلى المتصفح.`],
                 ["browser", "اتصال مباشر من المتصفح", "للنسخة الثابتة (GitHub Pages) أو الاستعمال الشخصي: يُحفظ المفتاح في هذا المتصفح فقط (localStorage)."],
               ] as const
             ).map(([id, label, hint]) => (
@@ -110,8 +128,8 @@ export function SettingsDialog({
             <p className={`mt-2 text-xs ${server.reachable && server.serverKey ? "text-accent" : "text-punct"}`}>
               {server.reachable
                 ? server.serverKey
-                  ? "✓ الخادم متاح وفيه مفتاح مضبوط."
-                  : "الخادم متاح لكن بلا مفتاح: أضف ANTHROPIC_API_KEY أو أدخل مفتاحك أدناه."
+                  ? `✓ الخادم متاح وفيه مفتاح: ${(["claude", "gemini"] as const).filter((p) => server.providers?.[p]).map((p) => PROVIDER_LABEL[p]).join("، ")}.`
+                  : "الخادم متاح لكن بلا مفتاح: أضف ANTHROPIC_API_KEY أو GEMINI_API_KEY، أو أدخل مفتاحك أدناه."
                 : "لا يوجد خادم API في هذا النشر (نسخة ثابتة): اختر الاتصال المباشر من المتصفح."}
             </p>
           )}
@@ -135,16 +153,16 @@ export function SettingsDialog({
         </div>
         <div className="py-3">
           <label className="block text-sm font-medium" htmlFor="api-key">
-            مفتاح Anthropic API (اختياري)
+            مفتاح {provider === "gemini" ? "Google Gemini API" : "Anthropic API"} (اختياري)
           </label>
           <input
             id="api-key"
             type="password"
             autoComplete="off"
             dir="ltr"
-            value={s.apiKey}
-            onChange={(e) => setS({ ...s, apiKey: e.target.value.trim() })}
-            placeholder="sk-ant-..."
+            value={s[keyField]}
+            onChange={(e) => setS({ ...s, [keyField]: e.target.value.trim() })}
+            placeholder={provider === "gemini" ? "AIza..." : "sk-ant-..."}
             className="mt-1.5 w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-sm outline-none focus:border-accent"
           />
           <p className="mt-1.5 flex gap-1.5 text-xs leading-5 text-muted">
@@ -156,7 +174,7 @@ export function SettingsDialog({
           <label className="text-sm">
             <span className="mb-1 block font-medium">النموذج</span>
             <select value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} className="w-full rounded-lg border border-line bg-paper px-2 py-2 text-sm">
-              {MODEL_OPTIONS.map((m) => (
+              {MODEL_OPTIONS.filter((m) => m.provider === provider).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
@@ -175,8 +193,8 @@ export function SettingsDialog({
         </div>
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        {s.apiKey && (
-          <button type="button" onClick={() => setS({ ...s, apiKey: "" })} className="me-auto rounded-lg px-3 py-2 text-sm text-lang hover:bg-lang-soft">
+        {s[keyField] && (
+          <button type="button" onClick={() => setS({ ...s, [keyField]: "" })} className="me-auto rounded-lg px-3 py-2 text-sm text-lang hover:bg-lang-soft">
             حذف المفتاح
           </button>
         )}

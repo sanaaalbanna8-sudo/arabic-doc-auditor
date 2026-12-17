@@ -6,8 +6,8 @@ import { DEFAULT_SETTINGS, MODE_LABEL, CATEGORY_LABEL } from "@/lib/types";
 import { docStats, fromPastedText, linesToText, totalLines } from "@/lib/document";
 import { runLocalAudit, sortFindings } from "@/lib/localAudit";
 import { applyAll, applyFinding, canApply, initialEdited, type Edited } from "@/lib/fixes";
-import { buildSegments, checkServer, coverage, mergeAi, runAiText, runAiVision, type SegmentStatus } from "@/lib/ai/run";
-import { AI_ERROR_TEXT, type AiErrorCode } from "@/lib/ai/protocol";
+import { buildSegments, checkServer, userKeyFor, coverage, mergeAi, runAiText, runAiVision, type SegmentStatus } from "@/lib/ai/run";
+import { AI_ERROR_TEXT, DEFAULT_MODEL, PROVIDER_ENV, PROVIDER_LABEL, providerOf, type AiErrorCode } from "@/lib/ai/protocol";
 import { formatBytes, type ExtractProgress } from "@/lib/extract/common";
 import type { Sample } from "@/lib/samples";
 import { ModeSelector } from "./ModeSelector";
@@ -232,14 +232,21 @@ export default function AuditorApp() {
       let total = 0;
       // تحقق من توفر مفتاح قبل إرسال أي نص
       let aiSkipped: string | undefined;
+      // الإعدادات المستعملة في هذا التشغيل (قد يتغير النموذج إن كان الخادم يملك مفتاح مزود آخر فقط)
+      let run = settings;
       if (aiOn || visionOn) {
+        const provider = providerOf(settings.model);
         if (settings.connection === "browser") {
-          if (!settings.apiKey) aiSkipped = "لا يوجد مفتاح API في الإعدادات (الاتصال المباشر من المتصفح).";
-        } else if (!settings.apiKey) {
+          if (!userKeyFor(settings)) aiSkipped = `لا يوجد مفتاح ${PROVIDER_LABEL[provider]} في الإعدادات (الاتصال المباشر من المتصفح).`;
+        } else if (!userKeyFor(settings)) {
           const srv = await checkServer();
+          const other = provider === "claude" ? "gemini" : "claude";
           if (!srv.reachable) aiSkipped = "لا يوجد خادم API في هذا النشر: اختر «اتصال مباشر من المتصفح» وأدخل مفتاحك في الإعدادات.";
-          else if (!srv.serverKey) aiSkipped = "الخادم بلا مفتاح: أضف ANTHROPIC_API_KEY إلى متغيرات البيئة أو أدخل مفتاحك في الإعدادات.";
-          else if (srv.needsCode && !settings.accessCode) aiSkipped = "هذا الموقع يحتاج رمز دخول: أدخله في الإعدادات.";
+          else if (!srv.providers?.[provider] && srv.providers?.[other]) {
+            run = { ...settings, model: DEFAULT_MODEL[other] };
+            addLog(`الخادم لا يملك مفتاح ${PROVIDER_LABEL[provider]}؛ سيُستعمل ${PROVIDER_LABEL[other]} (${run.model}).`, "warn");
+          } else if (!srv.serverKey) aiSkipped = `الخادم بلا مفتاح: أضف ${PROVIDER_ENV[provider]} إلى متغيرات البيئة أو أدخل مفتاحك في الإعدادات.`;
+          if (!aiSkipped && srv.needsCode && !settings.accessCode) aiSkipped = "هذا الموقع يحتاج رمز دخول: أدخله في الإعدادات.";
         }
         if (aiSkipped) {
           addLog(`لم يُشغَّل التدقيق بالذكاء الاصطناعي — ${aiSkipped} النتائج الحالية من الفحوص المحلية الحتمية.`, "warn");
@@ -256,7 +263,7 @@ export default function AuditorApp() {
         addLog(`تقسيم النص إلى ${segs.length} مقطعًا متداخلًا يغطي ${cov.covered} من ${cov.total} سطرًا غير فارغ`);
         const statuses: SegmentStatus[] = segs.map((s) => ({ segment: s, state: "pending" }));
         setSegments(statuses);
-        await runTextSegments(doc0, statuses, ac.signal, localWeight, aiEnd);
+        await runTextSegments(doc0, statuses, ac.signal, localWeight, aiEnd, run);
       } else if (!aiOn) {
         addLog("التدقيق بالذكاء الاصطناعي غير مفعّل — تم الاكتفاء بالفحوص المحلية الحتمية.", "warn");
       }
@@ -268,7 +275,7 @@ export default function AuditorApp() {
         await runAiVision(
           doc0,
           mode,
-          settings,
+          run,
           (page, found, sum, err) => {
             k++;
             setProgress(aiEnd + (0.97 - aiEnd) * (k / pagesWithImages.length));
@@ -304,12 +311,14 @@ export default function AuditorApp() {
     }
   };
 
-  const runTextSegments = async (d: DocModel, statuses: SegmentStatus[], signal: AbortSignal, from: number, to: number) => {
+  const runSettingsRef = useRef<AuditSettings>(settings);
+  const runTextSegments = async (d: DocModel, statuses: SegmentStatus[], signal: AbortSignal, from: number, to: number, runSettings?: AuditSettings) => {
     let lastErr: string | undefined;
+    if (runSettings) runSettingsRef.current = runSettings;
     await runAiText(
       d,
       mode,
-      settings,
+      runSettings ?? runSettingsRef.current,
       statuses,
       (st, found, p) => {
         setSegments(st);

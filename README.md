@@ -66,7 +66,20 @@ npm start
 
 ## إعداد التدقيق بالذكاء الاصطناعي
 
-الفحوص المحلية تعمل دون أي إعداد. للتدقيق اللغوي والنحوي العميق والفحص البصري تحتاج مفتاح Anthropic API من [Claude Console](https://platform.claude.com/).
+الفحوص المحلية تعمل دون أي إعداد. للتدقيق العميق يدعم التطبيق مزودين، وتختار بينهما من **الإعدادات ← مزود الذكاء الاصطناعي**:
+
+| المزود | المفتاح | متغير البيئة |
+|---|---|---|
+| **Claude** (Anthropic) | من [Claude Console](https://platform.claude.com/) — مدفوع حسب الاستخدام | `ANTHROPIC_API_KEY` |
+| **Gemini** (Google) | من [Google AI Studio](https://aistudio.google.com/apikey) ← **Create API key** — له خطة مجانية بحدود يومية | `GEMINI_API_KEY` |
+
+> اشتراكات التطبيقات (Claude Pro، Google AI Pro...) لا تشمل الـ API؛ المفتاح يُنشأ من الروابط أعلاه.
+>
+> ⚠️ في خطة Gemini المجانية قد تستعمل Google النصوص المرسلة لتحسين خدماتها. لا تُرسل امتحانات سرية قبل موعدها عبرها؛ افحصها بالفحص المحلي فقط (أطفئ «التدقيق بالذكاء الاصطناعي» من الإعدادات)، أو اربط المفتاح بحساب فوترة في Google Cloud.
+
+إذا كان على الخادم مفتاح مزود واحد فقط، يستعمله التطبيق تلقائيًا مهما كان المزود المختار.
+
+**Claude:** للتدقيق اللغوي والنحوي العميق والفحص البصري تحتاج مفتاح Anthropic API من [Claude Console](https://platform.claude.com/).
 
 **الطريقة الموصى بها (المفتاح على الخادم):**
 
@@ -93,7 +106,7 @@ cp .env.example .env.local
 1. ادخل إلى [vercel.com](https://vercel.com) بحساب GitHub.
 2. **Add New → Project** واختر المستودع `arabic-doc-auditor` ثم **Import**.
 3. قبل الضغط على Deploy افتح **Environment Variables** وأضف متغيرين:
-   - `ANTHROPIC_API_KEY` = مفتاحك من Claude Console.
+   - `GEMINI_API_KEY` = مفتاحك من Google AI Studio، و/أو `ANTHROPIC_API_KEY` = مفتاحك من Claude Console.
    - `AUDITOR_ACCESS_CODE` = رمز دخول طويل تختاره (مثل جملة من 4 كلمات).
 4. اضغط **Deploy**. بعد دقيقة يظهر رابط مثل `arabic-doc-auditor.vercel.app`.
 5. افتح الرابط ← **الإعدادات** ← «عبر خادم التطبيق» ← أدخل رمز الدخول. أعطِ الرمز فقط لمن تريد أن يستعمل التدقيق بالذكاء الاصطناعي.
@@ -103,7 +116,7 @@ cp .env.example .env.local
 ### Netlify
 
 1. استورد المستودع في Netlify (يتعرف على Next.js تلقائيًا).
-2. أضف `ANTHROPIC_API_KEY` و`AUDITOR_ACCESS_CODE` في **Site configuration → Environment variables**.
+2. أضف `GEMINI_API_KEY` (أو `ANTHROPIC_API_KEY`) و`AUDITOR_ACCESS_CODE` في **Site configuration → Environment variables**.
 3. انشر.
 
 ### GitHub Pages (نسخة ثابتة دون خادم)
@@ -133,6 +146,7 @@ git push -f https://github.com/<حسابك>/arabic-doc-auditor.git gh-pages
 - **pdfjs-dist**: استخراج النص سطرًا سطرًا من كل صفحة (مع ترتيب RTL وتطبيع أشكال العرض والحروف المرمّزة بالفارسية)، وتتبع مصفوفات التحويل في قائمة عمليات الرسم لتحديد موضع كل صورة وأبعادها.
 - **mammoth**: قراءة ملفات Word مع الصور وموضعها بين الفقرات.
 - **@anthropic-ai/sdk**: مخرجات منظمة بمخطط JSON، والتحويل التلقائي إلى نموذج بديل عند الرفض.
+- **Gemini REST API** (`generateContent`): مخرجات JSON بمخطط، والانتقال التلقائي من Pro إلى Flash ثم Flash Lite عند ضغط الحصة.
 - الخطوط: IBM Plex Sans Arabic للواجهة، وNoto Naskh Arabic لنص المستند.
 
 ```

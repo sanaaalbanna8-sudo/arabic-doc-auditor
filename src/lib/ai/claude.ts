@@ -12,7 +12,7 @@ const MODE_NOTES: Record<DocMode, string> = {
   auto: "حدد طبيعة المستند من محتواه (ورقة عمل، امتحان، دليل، نص عام) وطبّق المعيار المناسب.",
 };
 
-function textSystemPrompt(mode: DocMode): string {
+export function textSystemPrompt(mode: DocMode): string {
   return `أنت مدقق لغوي عربي محترف بمعيار صارم لا يتسامح مع الأخطاء، متخصص في المواد التعليمية (أوراق العمل والامتحانات والأدلة).
 
 مهمتك: افحص كل سطر يصلك كلمةً كلمة وحرفًا حرفًا، من أول سطر إلى آخر سطر، دون تخطي أي سطر أو تلخيص أو الاكتفاء بأمثلة. أبلغ عن كل موضع خطأ على حدة، حتى لو تكرر الخطأ نفسه في أسطر كثيرة.
@@ -37,7 +37,7 @@ ${MODE_NOTES[mode]}
 - إن لم يكن في المقطع أي خطأ فأعد findings فارغة. لا تختلق أخطاء.`;
 }
 
-const TEXT_SCHEMA = {
+export const TEXT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["findings", "linesReviewed"],
@@ -64,7 +64,7 @@ const TEXT_SCHEMA = {
   },
 };
 
-const VISION_SCHEMA = {
+export const VISION_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["findings", "pageSummary"],
@@ -138,21 +138,28 @@ async function callJson<T>(
   }
 }
 
-export async function auditTextWithClaude(client: Anthropic, req: AiTextRequest, signal?: AbortSignal): Promise<AiTextResponse> {
+/** نص المستخدم لمقطع نصي: كل سطر موسوم برقم صفحته وسطره. */
+export function textUserPrompt(req: AiTextRequest): string {
   const body = req.lines.map((l) => `[ص${l.page} س${l.line}] ${l.text}`).join("\n");
   const intro = `هذا مقطع من مستند ${req.paged ? "مقسّم لصفحات" : "غير مقسّم لصفحات"} يضم ${req.lines.length} سطرًا (من [ص${req.lines[0].page} س${req.lines[0].line}] إلى [ص${req.lines[req.lines.length - 1].page} س${req.lines[req.lines.length - 1].line}]). افحص كل سطر منها:\n\n`;
-  const res = await callJson<AiTextResponse>(client, req.model, req.effort, textSystemPrompt(req.mode), [{ type: "text", text: intro + body }], TEXT_SCHEMA, signal);
+  return intro + body;
+}
+
+export async function auditTextWithClaude(client: Anthropic, req: AiTextRequest, signal?: AbortSignal): Promise<AiTextResponse> {
+  const res = await callJson<AiTextResponse>(client, req.model, req.effort, textSystemPrompt(req.mode), [{ type: "text", text: textUserPrompt(req) }], TEXT_SCHEMA, signal);
   if (!Array.isArray(res.findings)) throw new AiError("bad_output", "findings");
   return res;
 }
 
-export async function auditVisionWithClaude(client: Anthropic, req: AiVisionRequest, signal?: AbortSignal): Promise<AiVisionResponse> {
-  const system = `أنت مراجع إخراج فني لمواد تعليمية عربية (أوراق عمل، امتحانات، أدلة). تصلك صورة صفحة كاملة مع قائمة الصور التي اكتشفها البرنامج فيها ومواضعها وأسطر النص المرقمة.
+export const VISION_SYSTEM = `أنت مراجع إخراج فني لمواد تعليمية عربية (أوراق عمل، امتحانات، أدلة). تصلك صورة صفحة كاملة مع قائمة الصور التي اكتشفها البرنامج فيها ومواضعها وأسطر النص المرقمة.
 افحص كل صورة: هل هي في مكانها الصحيح بجانب السؤال أو النص الذي يشير إليها؟ هل لها تعليق أو إشارة؟ هل هي مقصوصة أو مشوهة أو ضبابية أو صغيرة جدًا بحيث لا تُقرأ؟ هل تغطي نصًا أو تتداخل مع صورة أخرى؟ هل تحتوي على نص غير مقروء أو مقلوب؟ هل يبدو أن صورة ناقصة (سؤال يشير إلى شكل غير موجود)؟
 إن كانت الصفحة بلا نص مستخرج فهي على الأغلب ممسوحة ضوئيًا: صف ما فيها باختصار في pageSummary وأبلغ عن أي مشكلة ظاهرة في الإخراج.
 - imageIndex: رقم الصورة من القائمة، أو 0 لملاحظة على الصفحة عمومًا.
 - line: أقرب رقم سطر لموضع المشكلة (أو 1).
 - لا تبلغ عن صورة سليمة؛ أعد findings فارغة إن لم تجد مشكلة. اكتب بالعربية الفصحى وباختصار.`;
+
+/** نص المستخدم المرافق لصورة الصفحة. */
+export function visionUserPrompt(req: AiVisionRequest): string {
   const list = req.images.length
     ? req.images
         .map(
@@ -162,14 +169,18 @@ export async function auditVisionWithClaude(client: Anthropic, req: AiVisionRequ
         .join("\n")
     : "لم يكتشف البرنامج صورًا منفصلة في هذه الصفحة.";
   const lines = req.lines.length ? req.lines.map((l) => `[س${l.line}] ${l.text}`).join("\n") : "(لا يوجد نص مستخرج من هذه الصفحة)";
+  return `صفحة ${req.page}.\n\nالصور المكتشفة:\n${list}\n\nأسطر النص:\n${lines}`;
+}
+
+export async function auditVisionWithClaude(client: Anthropic, req: AiVisionRequest, signal?: AbortSignal): Promise<AiVisionResponse> {
   return callJson<AiVisionResponse>(
     client,
     req.model,
     req.effort,
-    system,
+    VISION_SYSTEM,
     [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: req.imageBase64 } },
-      { type: "text", text: `صفحة ${req.page}.\n\nالصور المكتشفة:\n${list}\n\nأسطر النص:\n${lines}` },
+      { type: "text", text: visionUserPrompt(req) },
     ],
     VISION_SCHEMA,
     signal,

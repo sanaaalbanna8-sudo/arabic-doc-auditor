@@ -3,7 +3,7 @@ import { looseNormalize } from "../arabic";
 import { newId } from "../rules/common";
 import { locate } from "../fixes";
 import { BASE_PATH } from "../extract/common";
-import { AiError, type AiRequest, type AiTextRequest, type AiTextResponse, type AiVisionRequest, type AiVisionResponse } from "./protocol";
+import { AiError, providerOf, type Provider, type AiRequest, type AiTextRequest, type AiTextResponse, type AiVisionRequest, type AiVisionResponse } from "./protocol";
 
 export interface Segment {
   id: string;
@@ -60,11 +60,21 @@ export function coverage(doc: DocModel, segs: Segment[]): { total: number; cover
 }
 
 /** الاتصال: عبر الخادم (المفتاح محفوظ هناك) أو مباشرة من المتصفح بمفتاح المستخدم. */
+/** مفتاح المستخدم المحفوظ محليًا للمزود الذي ينتمي إليه النموذج المختار. */
+export function userKeyFor(settings: AuditSettings): string {
+  return providerOf(settings.model) === "gemini" ? settings.geminiKey : settings.apiKey;
+}
+
 async function send<T>(req: AiRequest, settings: AuditSettings, signal?: AbortSignal): Promise<T> {
+  const userKey = userKeyFor(settings);
   if (settings.connection === "browser") {
-    if (!settings.apiKey) throw new AiError("no_key", "no key");
+    if (!userKey) throw new AiError("no_key", "no key");
+    if (providerOf(req.model) === "gemini") {
+      const { runGeminiRequest } = await import("./gemini");
+      return (await runGeminiRequest(userKey, req, signal)) as T;
+    }
     const [{ default: Anthropic }, { runAiRequest }] = await Promise.all([import("@anthropic-ai/sdk"), import("./claude")]);
-    const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
+    const client = new Anthropic({ apiKey: userKey, dangerouslyAllowBrowser: true });
     return (await runAiRequest(client, req, signal)) as T;
   }
   let res: Response;
@@ -73,7 +83,7 @@ async function send<T>(req: AiRequest, settings: AuditSettings, signal?: AbortSi
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(settings.apiKey ? { "x-user-api-key": settings.apiKey } : {}),
+        ...(userKey ? { "x-user-api-key": userKey } : {}),
         ...(settings.accessCode ? { "x-access-code": settings.accessCode } : {}),
       },
       body: JSON.stringify(req),
@@ -89,13 +99,20 @@ async function send<T>(req: AiRequest, settings: AuditSettings, signal?: AbortSi
   return data as T;
 }
 
-export async function checkServer(): Promise<{ reachable: boolean; serverKey: boolean; needsCode?: boolean }> {
+export interface ServerInfo {
+  reachable: boolean;
+  serverKey: boolean;
+  providers?: Record<Provider, boolean>;
+  needsCode?: boolean;
+}
+
+export async function checkServer(): Promise<ServerInfo> {
   if (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1") return { reachable: false, serverKey: false };
   try {
     const r = await fetch(`${BASE_PATH}/api/audit`, { method: "GET" });
     if (!r.ok) return { reachable: false, serverKey: false };
-    const d = (await r.json()) as { serverKey?: boolean; needsCode?: boolean };
-    return { reachable: true, serverKey: !!d.serverKey, needsCode: !!d.needsCode };
+    const d = (await r.json()) as { serverKey?: boolean; providers?: Record<Provider, boolean>; needsCode?: boolean };
+    return { reachable: true, serverKey: !!d.serverKey, providers: d.providers ?? { claude: !!d.serverKey, gemini: false }, needsCode: !!d.needsCode };
   } catch {
     return { reachable: false, serverKey: false };
   }

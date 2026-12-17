@@ -109,7 +109,10 @@ export interface AuditSettings {
   visionEnabled: boolean;
   /** server: عبر مسار /api/audit. browser: اتصال مباشر بمفتاح محفوظ محليًا. */
   connection: "server" | "browser";
+  /** مفتاح Anthropic (Claude). */
   apiKey: string;
+  /** مفتاح Google Gemini. */
+  geminiKey: string;
   /** رمز الدخول لاستعمال مفتاح الخادم في النسخة المنشورة (يُحفظ محليًا فقط). */
   accessCode: string;
   model: string;
@@ -122,6 +125,7 @@ export const DEFAULT_SETTINGS: AuditSettings = {
   // النسخة الثابتة (GitHub Pages) بلا خادم، فالاتصال المباشر هو الافتراضي فيها
   connection: process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" ? "browser" : "server",
   apiKey: "",
+  geminiKey: "",
   accessCode: "",
   model: "claude-opus-5-5",
   effort: "high",
