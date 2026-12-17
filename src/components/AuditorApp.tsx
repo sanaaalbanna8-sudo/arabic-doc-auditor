@@ -642,6 +642,9 @@ export default function AuditorApp() {
 
       <footer className="mt-auto pt-10 text-center text-xs text-faint">
         الفحوص المحلية تعمل داخل المتصفح. النص لا يغادر جهازك إلا عند تفعيل التدقيق بالذكاء الاصطناعي.
+        <p dir="ltr" className="mt-1.5 font-medium text-muted">
+          © {new Date().getFullYear()} Sanaa Al-Banna. All rights reserved.
+        </p>
       </footer>
 
       {settingsOpen && <SettingsDialog open onClose={() => setSettingsOpen(false)} settings={settings} onSave={saveSettings} />}
